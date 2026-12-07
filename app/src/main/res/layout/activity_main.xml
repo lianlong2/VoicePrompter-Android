@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#121620"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="轻量离线口播提词器"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="本地 14M 超轻量中文模型 · 语速高亮跟读 · 防录像卡顿"
+            android:textColor="#9AA6B8"
+            android:textSize="13sp" />
+
+        <!-- 文案输入区 -->
+        <EditText
+            android:id="@+id/etScript"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginTop="14dp"
+            android:background="#1C2333"
+            android:gravity="top|start"
+            android:hint="粘贴或输入口播文案..."
+            android:padding="12dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#6B768A"
+            android:textSize="15sp"
+            android:lineSpacingExtra="5dp" />
+
+        <!-- 文本自动化修整设置 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#1A202E"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <CheckBox
+                android:id="@+id/switchAutoFormat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="启动悬浮窗时自动执行长句换行与停顿标记"
+                android:textColor="#E2E8F0"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvMaxCharsLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="每行自动换行字数：14 字"
+                android:textColor="#B0BEC5"
+                android:textSize="13sp" />
+
+            <SeekBar
+                android:id="@+id/seekMaxChars"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="停顿符号样式："
+                android:textColor="#B0BEC5"
+                android:textSize="13sp" />
+
+            <Spinner
+                android:id="@+id/spinnerPauseStyle"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="4dp"
+                android:background="#263046" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnAutoFormat"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#FFB300"
+                    android:text="一键智能修整预览"
+                    android:textColor="#121620"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnStripMarkers"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:backgroundTint="#374151"
+                    android:text="去停顿符"
+                    android:textColor="#FFFFFF" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 权限配置区 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/btnGrantOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:backgroundTint="#243044"
+                android:text="1. 开启悬浮窗权限（必选）"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/btnGrantMic"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:backgroundTint="#243044"
+                android:text="2. 开启麦克风权限（必选）"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/btnGrantAccessibility"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:backgroundTint="#1F2937"
+                android:text="3. 边录像边跟读保活权限（可选，防相机抢麦）"
+                android:textColor="#CBD5E1" />
+        </LinearLayout>
+
+        <!-- 启动与停止按钮 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStartOverlay"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_weight="1"
+                android:backgroundTint="#00ACC1"
+                android:text="启动悬浮提词器"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnStopOverlay"
+                android:layout_width="wrap_content"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
+                android:backgroundTint="#B91C1C"
+                android:text="停止"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

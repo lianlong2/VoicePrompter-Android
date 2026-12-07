@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/overlayRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_overlay_window">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- 顶部拖拽栏 + 状态 + 最小化 + 叉叉关闭 -->
+        <LinearLayout
+            android:id="@+id/topDragBar"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_overlay_topbar"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="4dp">
+
+            <TextView
+                android:id="@+id/tvOverlayStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="按住此处拖动 · 初始化中..."
+                android:textColor="#00E5FF"
+                android:textSize="11sp" />
+
+            <!-- 最小化按钮（变为侧边停靠小圆点） -->
+            <ImageButton
+                android:id="@+id/btnMinimize"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="最小化到侧边小圆点"
+                android:src="@drawable/ic_minimize_line" />
+
+            <!-- 叉叉关闭按钮 -->
+            <ImageButton
+                android:id="@+id/btnClose"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="关闭悬浮提词器"
+                android:src="@drawable/ic_close_x" />
+        </LinearLayout>
+
+        <!-- 台词滚动展示区 -->
+        <ScrollView
+            android:id="@+id/overlayScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fadeScrollbars="true"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="18dp">
+
+            <TextView
+                android:id="@+id/tvOverlayScript"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="8dp"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp" />
+        </ScrollView>
+
+        <!-- 底部快捷控制栏 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="28dp">
+
+            <ImageButton
+                android:id="@+id/btnPlayPause"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="暂停或继续跟读"
+                android:src="@android:drawable/ic_media_pause" />
+
+            <ImageButton
+                android:id="@+id/btnReset"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="回到开头"
+                android:src="@android:drawable/ic_menu_revert" />
+
+            <ImageButton
+                android:id="@+id/btnFontMinus"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="缩小字号"
+                android:src="@android:drawable/btn_minus" />
+
+            <ImageButton
+                android:id="@+id/btnFontPlus"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="放大字号"
+                android:src="@android:drawable/btn_plus" />
+
+            <ImageButton
+                android:id="@+id/btnAlpha"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="切换透明度"
+                android:src="@android:drawable/ic_menu_view" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 右下角自由缩放手柄（调整宽度与高度） -->
+    <ImageView
+        android:id="@+id/resizeHandle"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|end"
+        android:contentDescription="拖拽调整悬浮窗大小"
+        android:padding="4dp"
+        android:src="@drawable/ic_resize_corner" />
+
+</FrameLayout>

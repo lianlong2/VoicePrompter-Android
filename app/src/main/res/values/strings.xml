@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">轻量口播提词器</string>
+    <string name="accessibility_service_label">轻量提词器-边录边听音频保活</string>
+    <string name="accessibility_service_desc">仅用于在系统相机或抖音录像时保持麦克风并发可用，不读取屏幕任何文字或内容。</string>
+</resources>

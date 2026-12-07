@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.VoicePrompter" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#00ACC1</item>
+        <item name="colorPrimaryVariant">#007C91</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">#FFB300</item>
+        <item name="android:statusBarColor">#121620</item>
+        <item name="android:windowBackground">#121620</item>
+    </style>
+</resources>
