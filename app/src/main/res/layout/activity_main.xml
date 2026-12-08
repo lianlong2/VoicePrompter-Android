@@ -23,11 +23,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="本地 14M 超轻量中文模型 · 语速高亮跟读 · 防录像卡顿"
+            android:text="v1.2 · 无障碍并发收音 · 极简中置大按钮"
             android:textColor="#9AA6B8"
             android:textSize="13sp" />
 
-        <!-- 文案输入区 -->
         <EditText
             android:id="@+id/etScript"
             android:layout_width="match_parent"
@@ -42,7 +41,6 @@
             android:textSize="15sp"
             android:lineSpacingExtra="5dp" />
 
-        <!-- 文本自动化修整设置 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -117,7 +115,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 权限配置区 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -147,11 +144,10 @@
                 android:layout_height="42dp"
                 android:layout_marginTop="6dp"
                 android:backgroundTint="#1F2937"
-                android:text="3. 边录像边跟读保活权限（可选，防相机抢麦）"
+                android:text="3. 开启边录像边跟读保活（防抢麦必开）"
                 android:textColor="#CBD5E1" />
         </LinearLayout>
 
-        <!-- 启动与停止按钮 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

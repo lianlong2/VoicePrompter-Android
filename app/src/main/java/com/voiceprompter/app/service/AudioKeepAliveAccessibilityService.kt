@@ -1,19 +1,75 @@
 package com.voiceprompter.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import com.voiceprompter.app.speech.OfflineSpeechEngine
 
-/**
- * 极简无障碍音频并发豁免服务：
- * 仅用于告知 Android 系统在相机/抖音录视频时允许本提词器并发采集语音。
- * 不读取屏幕内容、不监听输入、不联网。
- */
 class AudioKeepAliveAccessibilityService : AccessibilityService() {
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // 故意留空，不处理任何界面事件，零开销
+
+    private var speechEngine: OfflineSpeechEngine? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
     }
 
-    override fun onInterrupt() {
-        // 无需处理
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 不读取任何屏幕内容
+    }
+
+    override fun onInterrupt() {}
+
+    fun startSpeechCapture(
+        onPartialResult: (String) -> Unit,
+        onStatusChanged: (String) -> Unit,
+        onReady: (Boolean, String) -> Unit
+    ) {
+        stopSpeechCapture()
+        val engine = OfflineSpeechEngine(
+            context = this,
+            onPartialResult = onPartialResult,
+            onStatusChanged = onStatusChanged
+        )
+        speechEngine = engine
+        engine.initModelAsync { ok, msg ->
+            onReady(ok, if (ok) "$msg · 无障碍并发" else msg)
+            if (ok) {
+                engine.startListening()
+            }
+        }
+    }
+
+    fun pauseSpeechCapture() {
+        speechEngine?.pauseListening()
+    }
+
+    fun resumeSpeechCapture() {
+        speechEngine?.resumeListening()
+    }
+
+    fun stopSpeechCapture() {
+        speechEngine?.release()
+        speechEngine = null
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        stopSpeechCapture()
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        stopSpeechCapture()
+        instance = null
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile
+        var instance: AudioKeepAliveAccessibilityService? = null
+            private set
+
+        fun isRunning(): Boolean = instance != null
     }
 }

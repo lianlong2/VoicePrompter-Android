@@ -14,7 +14,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putInt(KEY_MAX_CHARS, value.coerceIn(8, 24)).apply()
 
     var pauseStyle: Int
-        get() = prefs.getInt(KEY_PAUSE_STYLE, 0) // 0: ▍停顿, 1: //, 2: ⏸
+        get() = prefs.getInt(KEY_PAUSE_STYLE, 0)
         set(value) = prefs.edit().putInt(KEY_PAUSE_STYLE, value).apply()
 
     var autoFormatEnabled: Boolean
@@ -23,7 +23,7 @@ class PrefsManager(context: Context) {
 
     var fontSizeSp: Float
         get() = prefs.getFloat(KEY_FONT_SIZE, 20f)
-        set(value) = prefs.edit().putFloat(KEY_FONT_SIZE, value.coerceIn(14f, 36f)).apply()
+        set(value) = prefs.edit().putFloat(KEY_FONT_SIZE, value.coerceIn(14f, 40f)).apply()
 
     var overlayAlpha: Float
         get() = prefs.getFloat(KEY_ALPHA, 0.84f)

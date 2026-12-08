@@ -2,18 +2,12 @@ package com.voiceprompter.app.speech
 
 import com.voiceprompter.app.text.TextAutoFormatter
 
-/**
- * 轻量滑动窗口口播文本对齐器：
- * - 自动过滤标点、空白与“▍停顿 / // / ⏸”等停顿标记
- * - 建立 纯净字符下标 -> 原文字符下标 的精确映射
- * - 支持容错匹配（吞字、口误、跳词、回读重念），输出原文高亮区间
- */
 class ScriptAligner(val rawScript: String) {
 
     data class AlignResult(
-        val rawReadEndIndex: Int,       // 已读完位置（用于变暗）
-        val rawHighlightStart: Int,     // 当前句/短语高亮起点
-        val rawHighlightEnd: Int        // 当前句/短语高亮终点
+        val rawReadEndIndex: Int,
+        val rawHighlightStart: Int,
+        val rawHighlightEnd: Int
     )
 
     private val cleanChars = StringBuilder()
@@ -51,9 +45,6 @@ class ScriptAligner(val rawScript: String) {
         currentCleanPos = 0
     }
 
-    /**
-     * 传入流式 ASR 当前累计/最新识别文本，返回最新高亮区间。
-     */
     fun align(recognizedText: String): AlignResult? {
         if (cleanChars.isEmpty() || recognizedText.isBlank()) return null
 
@@ -64,11 +55,9 @@ class ScriptAligner(val rawScript: String) {
         }
         if (spoken.length < 2) return null
 
-        // 取最近说出的 3~7 个字作为锚点（口播流式识别尾部最实时）
         val anchorLen = spoken.length.coerceAtMost(7)
         val anchor = spoken.substring(spoken.length - anchorLen)
 
-        // 滑动窗口：允许轻微回读（前 6 字），重点往后看 36 字
         val windowStart = (currentCleanPos - 6).coerceAtLeast(0)
         val windowEnd = (currentCleanPos + 36).coerceAtMost(cleanChars.length)
         if (windowStart >= windowEnd) return null

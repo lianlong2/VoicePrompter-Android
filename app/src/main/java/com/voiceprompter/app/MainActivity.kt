@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.voiceprompter.app.data.PrefsManager
 import com.voiceprompter.app.databinding.ActivityMainBinding
 import com.voiceprompter.app.overlay.TeleprompterOverlayService
+import com.voiceprompter.app.service.AudioKeepAliveAccessibilityService
 import com.voiceprompter.app.text.TextAutoFormatter
 
 class MainActivity : AppCompatActivity() {
@@ -48,7 +49,6 @@ class MainActivity : AppCompatActivity() {
         binding.etScript.setText(prefs.scriptText)
         binding.switchAutoFormat.isChecked = prefs.autoFormatEnabled
 
-        // 每行最大字数滑块（8~24字）
         binding.seekMaxChars.max = 16
         binding.seekMaxChars.progress = (prefs.maxCharsPerLine - 8).coerceIn(0, 16)
         binding.tvMaxCharsLabel.text = "每行自动换行字数：${prefs.maxCharsPerLine} 字"
@@ -62,7 +62,6 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
-        // 停顿符号样式选择
         val styles = TextAutoFormatter.PauseStyle.entries.map { it.label }
         binding.spinnerPauseStyle.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item, styles
@@ -73,7 +72,6 @@ class MainActivity : AppCompatActivity() {
             prefs.autoFormatEnabled = checked
         }
 
-        // 一键智能修整文案（长句换行 + 插入明显停顿符号）
         binding.btnAutoFormat.setOnClickListener {
             val raw = binding.etScript.text.toString()
             if (raw.isBlank()) {
@@ -93,7 +91,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "已完成长句换行与停顿标记修整", Toast.LENGTH_SHORT).show()
         }
 
-        // 清除停顿标记恢复纯文本
         binding.btnStripMarkers.setOnClickListener {
             val stripped = TextAutoFormatter.stripPauseMarkers(binding.etScript.text.toString())
             binding.etScript.setText(stripped)
@@ -101,7 +98,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "已清除停顿符号", Toast.LENGTH_SHORT).show()
         }
 
-        // 权限引导按钮
         binding.btnGrantOverlay.setOnClickListener {
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -121,13 +117,12 @@ class MainActivity : AppCompatActivity() {
         binding.btnGrantAccessibility.setOnClickListener {
             Toast.makeText(
                 this,
-                "开启「轻量提词器-边录边听保活」可防止相机录像时抢占麦克风",
+                "请在无障碍里开启「轻量提词器-边录边听音频保活」",
                 Toast.LENGTH_LONG
             ).show()
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        // 启动悬浮提词器
         binding.btnStartOverlay.setOnClickListener {
             val text = binding.etScript.text.toString().trim()
             if (text.isEmpty()) {
@@ -163,13 +158,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isAccessibilityEnabled(): Boolean {
+        if (AudioKeepAliveAccessibilityService.isRunning()) return true
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.contains(packageName) && enabled.contains("AudioKeepAliveAccessibilityService")
+    }
+
     private fun refreshPermissionStatus() {
         val overlayOk = Settings.canDrawOverlays(this)
         val micOk = ContextCompat.checkSelfPermission(
             this, Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
+        val accOk = isAccessibilityEnabled()
 
-        binding.btnGrantOverlay.text = if (overlayOk) "悬浮窗权限：已开启 ✓" else "1. 开启悬浮窗权限（必选）"
-        binding.btnGrantMic.text = if (micOk) "麦克风权限：已开启 ✓" else "2. 开启麦克风权限（必选）"
+        binding.btnGrantOverlay.text = if (overlayOk) "1. 悬浮窗权限：已开启 ✓" else "1. 开启悬浮窗权限（必选）"
+        binding.btnGrantMic.text = if (micOk) "2. 麦克风权限：已开启 ✓" else "2. 开启麦克风权限（必选）"
+        binding.btnGrantAccessibility.text = if (accOk) {
+            "3. 边录像边跟读保活：已开启 ✓"
+        } else {
+            "3. 开启边录像边跟读保活（防抢麦必开）"
+        }
     }
 }

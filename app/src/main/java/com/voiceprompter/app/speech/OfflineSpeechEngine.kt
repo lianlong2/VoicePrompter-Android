@@ -3,8 +3,13 @@ package com.voiceprompter.app.speech
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -16,29 +21,26 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
-/**
- * 超轻量端侧流式语音识别引擎（Sherpa-ONNX Zipformer-14M int8）
- *
- * 防录像卡顿四大优化：
- * 1. 仅使用 2 个推理线程（numThreads = 2），不抢占视频硬编码和相机管线；
- * 2. 推理线程降级为 THREAD_PRIORITY_BACKGROUND，优先保证相机与 UI 流畅；
- * 3. 内置零开销 RMS 能量门限静音跳过：没说话时不喂给 ONNX 模型，静音时 CPU 接近 0%；
- * 4. 每 100ms 喂一帧（1600 samples），且支持随时 pause/resume 彻底释放音频与计算占用。
- */
 class OfflineSpeechEngine(
     private val context: Context,
     private val onPartialResult: (String) -> Unit,
     private val onStatusChanged: (String) -> Unit
 ) {
     private var recognizer: OnlineRecognizer? = null
-    private var audioRecord: AudioRecord? = null
     private var workerThread: Thread? = null
 
     private val isRunning = AtomicBoolean(false)
     private val isPaused = AtomicBoolean(false)
+    private val needReconnect = AtomicBoolean(false)
+
+    @Volatile
+    private var activeSessionId: Int = -1
 
     @Volatile
     private var initialized = false
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var recordingCallback: AudioManager.AudioRecordingCallback? = null
 
     fun initModelAsync(onReady: (Boolean, String) -> Unit) {
         if (initialized && recognizer != null) {
@@ -71,56 +73,87 @@ class OfflineSpeechEngine(
                 )
                 recognizer = OnlineRecognizer(assetManager = context.assets, config = config)
                 initialized = true
-                onReady(true, "离线模型已就绪（超轻量模式）")
+                onReady(true, "离线模型已就绪")
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to initialize sherpa-onnx model", e)
                 initialized = false
-                onReady(false, "模型加载失败：请确认已按说明打包 model 文件 (${e.message})")
+                onReady(false, "模型加载失败 (${e.message})")
             }
         }.start()
     }
 
-    @SuppressLint("MissingPermission")
-    fun startListening() {
-        if (isRunning.get()) {
-            isPaused.set(false)
-            onStatusChanged("语音跟读中...")
-            return
+    private fun registerSilencedMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        unregisterSilencedMonitor()
+        val cb = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                val sid = activeSessionId
+                if (sid == -1 || configs == null || !isRunning.get() || isPaused.get()) return
+                val mine = configs.firstOrNull { it.clientAudioSessionId == sid }
+                if (mine != null && mine.isClientSilenced) {
+                    needReconnect.set(true)
+                }
+            }
         }
-        val rec = recognizer ?: run {
-            onStatusChanged("模型尚未就绪")
-            return
-        }
+        recordingCallback = cb
+        try {
+            audioManager.registerAudioRecordingCallback(cb, Handler(Looper.getMainLooper()))
+        } catch (_: Throwable) {}
+    }
 
+    private fun unregisterSilencedMonitor() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        recordingCallback?.let {
+            try {
+                audioManager.unregisterAudioRecordingCallback(it)
+            } catch (_: Throwable) {}
+        }
+        recordingCallback = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun createAudioRecord(source: Int): AudioRecord? {
         val minBufSize = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(CHUNK_SAMPLES * 4)
 
-        val record = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        return try {
+            val rec = AudioRecord(
+                source,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
                 minBufSize
             )
-        } catch (e: Exception) {
-            Log.e(TAG, "AudioRecord creation failed", e)
-            onStatusChanged("麦克风被占用或未授权")
+            if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                rec
+            } else {
+                rec.release()
+                null
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "createAudioRecord($source) failed", e)
+            null
+        }
+    }
+
+    fun startListening() {
+        if (isRunning.get()) {
+            isPaused.set(false)
+            onStatusChanged("● 语音跟读中")
+            return
+        }
+        val rec = recognizer ?: run {
+            onStatusChanged("模型加载中，请稍候...")
             return
         }
 
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            record.release()
-            onStatusChanged("麦克风初始化失败")
-            return
-        }
-
-        audioRecord = record
         isRunning.set(true)
         isPaused.set(false)
+        needReconnect.set(false)
+        registerSilencedMonitor()
 
         workerThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
@@ -130,32 +163,95 @@ class OfflineSpeechEngine(
             val floatBuf = FloatArray(CHUNK_SAMPLES)
             var lastText = ""
             var silenceFrames = 0
+            var allZeroFrames = 0
+            var lastReconnectMs = 0L
+
+            val sources = intArrayOf(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC
+            )
+            var sourceIdx = 0
+            var record: AudioRecord? = null
 
             try {
-                record.startRecording()
-                onStatusChanged("语音跟读中...")
-
                 while (isRunning.get()) {
                     if (isPaused.get()) {
-                        Thread.sleep(120)
+                        Thread.sleep(100)
                         continue
                     }
 
-                    val read = record.read(shortBuf, 0, shortBuf.size)
+                    if (record == null || needReconnect.get()) {
+                        val now = System.currentTimeMillis()
+                        if (record != null && now - lastReconnectMs < 1500L) {
+                            needReconnect.set(false)
+                        } else {
+                            needReconnect.set(false)
+                            lastReconnectMs = now
+                            if (record != null) {
+                                onStatusChanged("检测到录像抢麦，自动重连...")
+                                try { record.stop() } catch (_: Throwable) {}
+                                try { record.release() } catch (_: Throwable) {}
+                                record = null
+                                activeSessionId = -1
+                                Thread.sleep(350)
+                            }
+
+                            val newRec = createAudioRecord(sources[sourceIdx])
+                                ?: createAudioRecord(sources[(sourceIdx + 1) % sources.size])
+                            if (newRec == null) {
+                                onStatusChanged("麦克风被占用，重试中...")
+                                Thread.sleep(1200)
+                                continue
+                            }
+                            try {
+                                newRec.startRecording()
+                                record = newRec
+                                activeSessionId = newRec.audioSessionId
+                                allZeroFrames = 0
+                                if (!isPaused.get()) {
+                                    onStatusChanged("● 语音跟读中")
+                                }
+                            } catch (e: Throwable) {
+                                Log.e(TAG, "startRecording failed", e)
+                                try { newRec.release() } catch (_: Throwable) {}
+                                sourceIdx = (sourceIdx + 1) % sources.size
+                                Thread.sleep(1000)
+                                continue
+                            }
+                        }
+                    }
+
+                    val activeRec = record ?: continue
+                    val read = activeRec.read(shortBuf, 0, shortBuf.size)
                     if (read <= 0) {
-                        Thread.sleep(30)
+                        needReconnect.set(true)
+                        Thread.sleep(100)
                         continue
                     }
 
-                    // 1. 轻量 RMS 能量检测，静音直接跳过推理以省电防卡顿
                     var sumSq = 0.0
+                    var nonZero = false
                     for (i in 0 until read) {
-                        val v = shortBuf[i] / 32768.0f
+                        val s = shortBuf[i]
+                        if (s.toInt() != 0) nonZero = true
+                        val v = s / 32768.0f
                         floatBuf[i] = v
                         sumSq += (v * v)
                     }
-                    val rms = sqrt(sumSq / read)
 
+                    if (!nonZero) {
+                        allZeroFrames++
+                        if (allZeroFrames >= 16) {
+                            allZeroFrames = 0
+                            sourceIdx = (sourceIdx + 1) % sources.size
+                            needReconnect.set(true)
+                        }
+                        continue
+                    } else {
+                        allZeroFrames = 0
+                    }
+
+                    val rms = sqrt(sumSq / read)
                     if (rms < SILENCE_RMS_THRESHOLD) {
                         silenceFrames++
                         if (silenceFrames > 8) {
@@ -165,7 +261,8 @@ class OfflineSpeechEngine(
                         silenceFrames = 0
                     }
 
-                    // 2. 喂给轻量流式 Zipformer 模型
+                    if (isPaused.get()) continue
+
                     stream.acceptWaveform(
                         samples = if (read == floatBuf.size) floatBuf else floatBuf.copyOf(read),
                         sampleRate = SAMPLE_RATE
@@ -175,7 +272,7 @@ class OfflineSpeechEngine(
                     }
 
                     val text = rec.getResult(stream).text.trim()
-                    if (text.isNotEmpty() && text != lastText) {
+                    if (text.isNotEmpty() && text != lastText && !isPaused.get()) {
                         lastText = text
                         onPartialResult(text)
                     }
@@ -188,17 +285,18 @@ class OfflineSpeechEngine(
             } catch (e: Throwable) {
                 Log.e(TAG, "Speech loop error", e)
             } finally {
+                unregisterSilencedMonitor()
+                activeSessionId = -1
                 try { stream.release() } catch (_: Throwable) {}
-                try { record.stop() } catch (_: Throwable) {}
-                try { record.release() } catch (_: Throwable) {}
-                audioRecord = null
+                try { record?.stop() } catch (_: Throwable) {}
+                try { record?.release() } catch (_: Throwable) {}
             }
         }, "VoicePrompter-ASR").apply { start() }
     }
 
     fun pauseListening() {
         isPaused.set(true)
-        onStatusChanged("已暂停（低功耗待机）")
+        onStatusChanged("已暂停跟读（点击中间 ▶ 继续）")
     }
 
     fun resumeListening() {
@@ -206,7 +304,8 @@ class OfflineSpeechEngine(
             startListening()
         } else {
             isPaused.set(false)
-            onStatusChanged("语音跟读中...")
+            needReconnect.set(true)
+            onStatusChanged("● 语音跟读中")
         }
     }
 
@@ -215,8 +314,9 @@ class OfflineSpeechEngine(
     fun stopListening() {
         isRunning.set(false)
         isPaused.set(false)
+        unregisterSilencedMonitor()
         try {
-            workerThread?.join(400)
+            workerThread?.join(500)
         } catch (_: InterruptedException) {}
         workerThread = null
     }
@@ -233,7 +333,7 @@ class OfflineSpeechEngine(
     companion object {
         private const val TAG = "OfflineSpeechEngine"
         private const val SAMPLE_RATE = 16000
-        private const val CHUNK_SAMPLES = 1600 // 100ms per chunk
+        private const val CHUNK_SAMPLES = 1600
         private const val SILENCE_RMS_THRESHOLD = 0.008
     }
 }
