@@ -1,5 +1,11 @@
 package com.voiceprompter.app.text
 
+/**
+ * 口播文案自动化修整引擎：
+ * 1. 清理多余空白、Markdown 标记与零散符号
+ * 2. 长句按中文语义标点 + 转折词 + 每行最大字数智能自动换行
+ * 3. 在句末、转折处与长停顿处自动插入醒目的停顿符号，便于口播换气与抓节奏
+ */
 object TextAutoFormatter {
 
     enum class PauseStyle(val id: Int, val strongMarker: String, val lightMarker: String, val label: String) {
@@ -12,17 +18,22 @@ object TextAutoFormatter {
         }
     }
 
+    /** 所有可能插入的停顿标记集合，用于高亮渲染与语音对齐过滤 */
     val ALL_PAUSE_TOKENS = listOf("▍停顿", "//", "⏸", " / ", " · ")
 
     private val STRONG_END_PUNCT = setOf('。', '！', '？', '!', '?')
     private val CLAUSE_PUNCT = setOf('，', '；', '：', ',', ';', ':', '、')
 
+    // 口播常见需要略微停顿、强调的转折/逻辑衔接词
     private val BREATH_PREFIX_WORDS = listOf(
         "但是", "不过", "其实", "所以", "因此", "因为", "而且", "并且", "然而",
         "重点是", "关键是", "记住", "注意", "比如", "例如", "换句话说",
         "第一", "第二", "第三", "第四", "最后", "总结一下"
     )
 
+    /**
+     * 先剥离历史修整生成的停顿标记，保证重复点击“智能修整”幂等不叠加。
+     */
     fun stripPauseMarkers(input: String): String {
         var text = input
         val patterns = listOf(
@@ -38,6 +49,9 @@ object TextAutoFormatter {
         return text
     }
 
+    /**
+     * 执行一键文本自动化修整。
+     */
     fun format(
         rawInput: String,
         maxCharsPerLine: Int = 14,
@@ -46,6 +60,7 @@ object TextAutoFormatter {
     ): String {
         if (rawInput.isBlank()) return ""
 
+        // 1. 清除旧停顿符与杂乱格式
         val cleaned = stripPauseMarkers(rawInput)
             .replace("\r\n", "\n")
             .replace("\r", "\n")
@@ -54,6 +69,7 @@ object TextAutoFormatter {
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
 
+        // 2. 按自然段逐段拆句并智能换行
         val paragraphs = cleaned.split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
         val resultLines = mutableListOf<String>()
 
@@ -64,7 +80,7 @@ object TextAutoFormatter {
                 resultLines.addAll(wrapped)
             }
             if (pIdx < paragraphs.lastIndex) {
-                resultLines.add("")
+                resultLines.add("") // 段落间留一空行，视觉呼吸感更强
             }
         }
 
@@ -93,6 +109,7 @@ object TextAutoFormatter {
         style: PauseStyle,
         insertPauseMarkers: Boolean
     ): List<String> {
+        // 先按分句标点拆成小分句
         val clauses = mutableListOf<String>()
         val buf = StringBuilder()
         for (ch in sentence) {
@@ -111,12 +128,14 @@ object TextAutoFormatter {
             val isLastClause = idx == clauses.lastIndex
             val needsBreathBefore = BREATH_PREFIX_WORDS.any { rawClause.startsWith(it) }
 
+            // 遇到逻辑转折词且当前行已有内容，强制换行并给上一行加轻停顿
             if (needsBreathBefore && currentLine.isNotEmpty()) {
                 val prev = currentLine.toString().trimEnd()
                 lines.add(if (insertPauseMarkers) "$prev${style.lightMarker}" else prev)
                 currentLine = StringBuilder()
             }
 
+            // 单个分句本身超过 maxCharsPerLine 时，做语义软切分
             val subChunks = if (effectiveLength(rawClause) > maxCharsPerLine) {
                 hardSplitLongClause(rawClause, maxCharsPerLine)
             } else {
@@ -137,6 +156,7 @@ object TextAutoFormatter {
                     currentLine.append(chunk)
                 }
 
+                // 长分句结尾且后面还有分句，给一个换气换行
                 if (!isLastClause && isLastSub && effectiveLength(currentLine.toString()) >= (maxCharsPerLine * 0.72f).toInt()) {
                     val finished = currentLine.toString().trimEnd()
                     lines.add(if (insertPauseMarkers) "$finished${style.lightMarker}" else finished)
@@ -160,6 +180,9 @@ object TextAutoFormatter {
         return lines
     }
 
+    /**
+     * 超长无标点分句智能切分：尽量避免把“的/了/和/在”等虚词留在行首，或把英文单词截断。
+     */
     private fun hardSplitLongClause(clause: String, maxChars: Int): List<String> {
         val out = mutableListOf<String>()
         var start = 0

@@ -31,6 +31,7 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- 可选：用于相机/抖音录像时的音频并发保活，不读取屏幕任何内容 -->
         <service
             android:name=".service.AudioKeepAliveAccessibilityService"
             android:exported="false"

@@ -23,15 +23,49 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="v1.2 · 无障碍并发收音 · 极简中置大按钮"
+            android:text="本地 14M 超轻量中文模型 · 语速高亮跟读 · 防录像卡顿"
             android:textColor="#9AA6B8"
             android:textSize="13sp" />
 
+        <!-- 文案区标题与快捷操作栏 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="口播文案"
+                android:textColor="#E2E8F0"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnClearAndPaste"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#2B3A55"
+                android:minHeight="0dp"
+                android:paddingStart="12dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="4dp"
+                android:text="清除并粘贴"
+                android:textColor="#00E5FF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 文案输入区 -->
         <EditText
             android:id="@+id/etScript"
             android:layout_width="match_parent"
             android:layout_height="220dp"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="6dp"
             android:background="#1C2333"
             android:gravity="top|start"
             android:hint="粘贴或输入口播文案..."
@@ -41,6 +75,7 @@
             android:textSize="15sp"
             android:lineSpacingExtra="5dp" />
 
+        <!-- 文本自动化修整设置 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -115,6 +150,7 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 权限配置区 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -144,10 +180,11 @@
                 android:layout_height="42dp"
                 android:layout_marginTop="6dp"
                 android:backgroundTint="#1F2937"
-                android:text="3. 开启边录像边跟读保活（防抢麦必开）"
+                android:text="3. 边录像边跟读保活权限（可选，防相机抢麦）"
                 android:textColor="#CBD5E1" />
         </LinearLayout>
 
+        <!-- 启动与停止按钮 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

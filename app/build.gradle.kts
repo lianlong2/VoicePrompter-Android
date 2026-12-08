@@ -11,10 +11,11 @@ android {
         applicationId = "com.voiceprompter.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 1
+        versionName = "1.0.0"
 
         ndk {
+            // 仅打包 arm64-v8a，大幅减小 APK 体积（2017年后的主流安卓手机均为 64 位 ARM）
             abiFilters += listOf("arm64-v8a")
         }
     }
@@ -43,6 +44,7 @@ android {
     }
 
     androidResources {
+        // 避免压缩 ONNX 模型文件，加速加载且减少内存占用
         noCompress += listOf("onnx", "txt")
     }
 }
