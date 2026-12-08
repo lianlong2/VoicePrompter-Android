@@ -36,6 +36,7 @@ class OfflineSpeechEngine(
 
     private val isRunning = AtomicBoolean(false)
     private val isPaused = AtomicBoolean(false)
+    private val pendingReset = AtomicBoolean(false)
 
     @Volatile
     private var initialized = false
@@ -136,6 +137,12 @@ class OfflineSpeechEngine(
                 onStatusChanged("语音跟读中...")
 
                 while (isRunning.get()) {
+                    if (pendingReset.compareAndSet(true, false)) {
+                        rec.reset(stream)
+                        lastText = ""
+                        silenceFrames = 0
+                    }
+
                     if (isPaused.get()) {
                         Thread.sleep(120)
                         continue
@@ -194,6 +201,13 @@ class OfflineSpeechEngine(
                 audioRecord = null
             }
         }, "VoicePrompter-ASR").apply { start() }
+    }
+
+    /**
+     * 清空当前流式识别缓冲，避免重新开始时被上一句残留识别结果带偏
+     */
+    fun resetStream() {
+        pendingReset.set(true)
     }
 
     fun pauseListening() {

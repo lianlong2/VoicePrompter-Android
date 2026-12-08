@@ -49,6 +49,7 @@ import kotlin.math.roundToInt
  * - 右下角自由缩放手柄：随心调整悬浮窗宽度与高度（长短大小）
  * - 顶部叉叉关闭按钮（×）：一键彻底退出并释放麦克风与模型资源
  * - 顶部最小化按钮（—）：收起成侧边停靠小圆点（悬浮球），自动吸边、可上下拖动、点击即刻恢复
+ * - 底部「重新开始」按钮：一键回到开头、清空语音流缓冲并重新进入跟读
  * - 底部眼睛按钮：展开/收起透明度滑动条，实时调节悬浮窗透明度
  * - 实时本地语音跟读高亮 + 平滑自动滚屏
  */
@@ -165,8 +166,8 @@ class TeleprompterOverlayService : Service() {
         val defaultW = (dm.widthPixels * 0.86f).toInt()
         val defaultH = (dm.heightPixels * 0.30f).toInt()
 
-        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(200) } ?: defaultW
-        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(140) } ?: defaultH
+        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(245) } ?: defaultW
+        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(145) } ?: defaultH
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -197,7 +198,7 @@ class TeleprompterOverlayService : Service() {
         val resizeHandle = view.findViewById<View>(R.id.resizeHandle)
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnMinimize = view.findViewById<ImageButton>(R.id.btnMinimize)
-        val btnReset = view.findViewById<ImageButton>(R.id.btnReset)
+        val btnReset = view.findViewById<View>(R.id.btnReset)
         val btnFontMinus = view.findViewById<ImageButton>(R.id.btnFontMinus)
         val btnFontPlus = view.findViewById<ImageButton>(R.id.btnFontPlus)
         val btnAlpha = view.findViewById<ImageButton>(R.id.btnAlpha)
@@ -248,11 +249,16 @@ class TeleprompterOverlayService : Service() {
             }
         }
 
-        // 6. 重头开始
+        // 6. 重新开始：回到开头、清空语音识别缓冲并立即重新开始跟读
         btnReset.setOnClickListener {
+            scrollAnimator?.cancel()
+            speechEngine?.resetStream()
             aligner?.reset()
             aligner?.getCurrentResult()?.let { renderHighlightedScript(it, smoothScroll = false) }
             scrollView?.scrollTo(0, 0)
+            speechEngine?.resumeListening()
+            updatePlayPauseIcon(true)
+            tvStatus?.text = "已重新开始，语音跟读中..."
         }
 
         // 7. 字号调节
@@ -447,7 +453,7 @@ class TeleprompterOverlayService : Service() {
             val params = overlayParams ?: return@setOnTouchListener false
             val view = overlayView ?: return@setOnTouchListener false
             val dm = resources.displayMetrics
-            val minW = dp(210)
+            val minW = dp(245)
             val minH = dp(145)
             val maxW = (dm.widthPixels - dp(12)).coerceAtLeast(minW)
             val maxH = (dm.heightPixels * 0.82f).toInt().coerceAtLeast(minH)

@@ -104,7 +104,7 @@
         <!-- 底部快捷控制栏 -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="34dp"
+            android:layout_height="36dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="6dp"
@@ -112,32 +112,45 @@
 
             <ImageButton
                 android:id="@+id/btnPlayPause"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="暂停或继续跟读"
                 android:src="@android:drawable/ic_media_pause" />
 
-            <ImageButton
+            <!-- 醒目重新开始按钮：回到开头并重置语音识别缓冲 -->
+            <TextView
                 android:id="@+id/btnReset"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="回到开头"
-                android:src="@android:drawable/ic_menu_revert" />
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_restart_btn"
+                android:clickable="true"
+                android:contentDescription="重新开始跟读"
+                android:drawablePadding="3dp"
+                android:drawableStart="@drawable/ic_restart"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:paddingStart="7dp"
+                android:paddingEnd="8dp"
+                android:text="重新开始"
+                android:textColor="#00E5FF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <ImageButton
                 android:id="@+id/btnFontMinus"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="缩小字号"
                 android:src="@android:drawable/btn_minus" />
 
             <ImageButton
                 android:id="@+id/btnFontPlus"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="放大字号"
                 android:src="@android:drawable/btn_plus" />
@@ -145,8 +158,8 @@
             <!-- 眼睛按钮：展开/收起透明度调节滑块 -->
             <ImageButton
                 android:id="@+id/btnAlpha"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="调节悬浮窗透明度"
                 android:padding="5dp"
