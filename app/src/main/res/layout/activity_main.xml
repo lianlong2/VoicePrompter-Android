@@ -23,7 +23,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="v1.3 · 支持拖至屏幕最顶部 · 清晰 − / ▶ / + 按钮"
+            android:text="v1.4 · 全按钮底置 · 贴顶也能从底部拖下"
             android:textColor="#9AA6B8"
             android:textSize="13sp" />
 

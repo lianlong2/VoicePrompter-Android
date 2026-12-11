@@ -192,11 +192,11 @@ class TeleprompterOverlayService : Service() {
         if (overlayView != null) return
 
         val dm = resources.displayMetrics
-        val defaultW = (dm.widthPixels * 0.86f).toInt()
+        val defaultW = (dm.widthPixels * 0.88f).toInt()
         val defaultH = (dm.heightPixels * 0.30f).toInt()
 
-        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(200) } ?: defaultW
-        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(155) } ?: defaultH
+        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(264) } ?: defaultW
+        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(150) } ?: defaultH
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -205,7 +205,6 @@ class TeleprompterOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        // FLAG_LAYOUT_NO_LIMITS + SHORT_EDGES：彻底解除状态栏与刘海/挖孔区域遮挡限制，可拖至屏幕最顶端贴近前置镜头
         val params = WindowManager.LayoutParams(
             savedW.coerceAtMost(dm.widthPixels - dp(8)),
             savedH.coerceAtMost((dm.heightPixels * 0.85f).toInt()),
@@ -229,10 +228,12 @@ class TeleprompterOverlayService : Service() {
         overlayParams = params
 
         val container = view.findViewById<View>(R.id.overlayRoot)
-        val dragBar = view.findViewById<View>(R.id.topDragBar)
+        val topDragBar = view.findViewById<View>(R.id.topDragBar)
+        val bottomDragBar = view.findViewById<View>(R.id.bottomDragBar)
         val resizeHandle = view.findViewById<View>(R.id.resizeHandle)
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnMinimize = view.findViewById<ImageButton>(R.id.btnMinimize)
+        val btnAlpha = view.findViewById<ImageButton>(R.id.btnAlpha)
         val btnFontMinus = view.findViewById<TextView>(R.id.btnFontMinus)
         val btnFontPlus = view.findViewById<TextView>(R.id.btnFontPlus)
 
@@ -246,12 +247,30 @@ class TeleprompterOverlayService : Service() {
         updatePlayPauseUi(isUserPlaying)
 
         reloadScript()
-        setupDragToMove(dragBar)
+
+        // 顶部状态条 + 底部整栏空白处均可拖动整个悬浮窗
+        setupDragToMove(topDragBar)
+        setupDragToMove(bottomDragBar)
         setupResizeHandle(resizeHandle)
 
+        // 底部：关闭（×）与 最小化（—）
         btnClose.setOnClickListener { stopSelf() }
         btnMinimize.setOnClickListener { minimizeToBubble() }
 
+        // 底部：眼睛透明度按钮
+        btnAlpha.setOnClickListener { v ->
+            animateTap(v)
+            val next = when {
+                prefs.overlayAlpha > 0.85f -> 0.68f
+                prefs.overlayAlpha > 0.60f -> 0.45f
+                else -> 0.92f
+            }
+            prefs.overlayAlpha = next
+            container.alpha = next
+            tvStatus?.text = "透明度：${(next * 100).toInt()}%"
+        }
+
+        // 底部中间：大号开始/暂停按钮
         btnPlayPause?.setOnClickListener { v ->
             animateTap(v)
             isUserPlaying = !isUserPlaying
@@ -265,6 +284,7 @@ class TeleprompterOverlayService : Service() {
             }
         }
 
+        // 底部：字号减小（−）
         btnFontMinus.setOnClickListener { v ->
             animateTap(v)
             val newSize = (prefs.fontSizeSp - 2f).coerceAtLeast(14f)
@@ -273,6 +293,7 @@ class TeleprompterOverlayService : Service() {
             tvStatus?.text = "字号：${newSize.toInt()}"
         }
 
+        // 底部：字号放大（+）
         btnFontPlus.setOnClickListener { v ->
             animateTap(v)
             val newSize = (prefs.fontSizeSp + 2f).coerceAtMost(40f)
@@ -425,8 +446,7 @@ class TeleprompterOverlayService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
-                    val maxY = (dm.heightPixels - dp(40)).coerceAtLeast(0)
-                    // 解除顶部限制：允许一直拖到 y = 0 紧贴屏幕最上边缘
+                    val maxY = (dm.heightPixels - dp(54)).coerceAtLeast(0)
                     params.x = (initX + (event.rawX - touchX).toInt()).coerceIn(0, maxX)
                     params.y = (initY + (event.rawY - touchY).toInt()).coerceIn(0, maxY)
                     windowManager.updateViewLayout(view, params)
@@ -452,8 +472,8 @@ class TeleprompterOverlayService : Service() {
             val params = overlayParams ?: return@setOnTouchListener false
             val view = overlayView ?: return@setOnTouchListener false
             val dm = resources.displayMetrics
-            val minW = dp(210)
-            val minH = dp(155)
+            val minW = dp(264)
+            val minH = dp(150)
             val maxW = (dm.widthPixels - dp(8)).coerceAtLeast(minW)
             val maxH = (dm.heightPixels * 0.85f).toInt().coerceAtLeast(minH)
 

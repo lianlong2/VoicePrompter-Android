@@ -296,7 +296,7 @@ class OfflineSpeechEngine(
 
     fun pauseListening() {
         isPaused.set(true)
-        onStatusChanged("已暂停跟读（点击中间 ▶ 继续）")
+        onStatusChanged("已暂停跟读（点击 ▶ 继续）")
     }
 
     fun resumeListening() {
