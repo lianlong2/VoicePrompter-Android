@@ -10,7 +10,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- 顶部拖拽栏 + 状态 + 最小化 + 叉叉关闭 -->
+        <!-- 顶部栏：拖动 + 状态 + 最小化 + 叉叉关闭 -->
         <LinearLayout
             android:id="@+id/topDragBar"
             android:layout_width="match_parent"
@@ -32,7 +32,6 @@
                 android:textColor="#00E5FF"
                 android:textSize="11sp" />
 
-            <!-- 最小化按钮（变为侧边停靠小圆点） -->
             <ImageButton
                 android:id="@+id/btnMinimize"
                 android:layout_width="32dp"
@@ -41,7 +40,6 @@
                 android:contentDescription="最小化到侧边小圆点"
                 android:src="@drawable/ic_minimize_line" />
 
-            <!-- 叉叉关闭按钮 -->
             <ImageButton
                 android:id="@+id/btnClose"
                 android:layout_width="32dp"
@@ -61,7 +59,7 @@
             android:paddingStart="12dp"
             android:paddingTop="8dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="18dp">
+            android:paddingBottom="10dp">
 
             <TextView
                 android:id="@+id/tvOverlayScript"
@@ -72,103 +70,59 @@
                 android:textSize="20sp" />
         </ScrollView>
 
-        <!-- 透明度调节条（点击眼睛按钮展开/收起） -->
+        <!-- 底部极简控制栏：清晰大号 − | 中间大号开始/暂停 | 清晰大号 + -->
         <LinearLayout
-            android:id="@+id/layoutAlphaBar"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
-            android:background="#66000000"
-            android:gravity="center_vertical"
+            android:layout_height="52dp"
+            android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
+            android:paddingStart="16dp"
             android:paddingEnd="28dp"
-            android:visibility="gone">
+            android:paddingBottom="4dp">
 
             <TextView
-                android:id="@+id/tvAlphaPercent"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="透明度 84%"
-                android:textColor="#E2E8F0"
-                android:textSize="11sp" />
-
-            <SeekBar
-                android:id="@+id/seekOverlayAlpha"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:max="75" />
-        </LinearLayout>
-
-        <!-- 底部快捷控制栏 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="28dp">
-
-            <ImageButton
-                android:id="@+id/btnPlayPause"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="暂停或继续跟读"
-                android:src="@android:drawable/ic_media_pause" />
-
-            <!-- 醒目重新开始按钮：回到开头并重置语音识别缓冲 -->
-            <TextView
-                android:id="@+id/btnReset"
-                android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:layout_marginStart="4dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/bg_restart_btn"
+                android:id="@+id/btnFontMinus"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_small_ctrl_btn"
                 android:clickable="true"
-                android:contentDescription="重新开始跟读"
-                android:drawablePadding="3dp"
-                android:drawableStart="@drawable/ic_restart"
                 android:focusable="true"
-                android:gravity="center_vertical"
-                android:paddingStart="7dp"
-                android:paddingEnd="8dp"
-                android:text="重新开始"
-                android:textColor="#00E5FF"
-                android:textSize="11sp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="−"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <ImageButton
-                android:id="@+id/btnFontMinus"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="缩小字号"
-                android:src="@android:drawable/btn_minus" />
-
-            <ImageButton
-                android:id="@+id/btnFontPlus"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="放大字号"
-                android:src="@android:drawable/btn_plus" />
-
-            <!-- 眼睛按钮：展开/收起透明度调节滑块 -->
-            <ImageButton
-                android:id="@+id/btnAlpha"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="调节悬浮窗透明度"
-                android:padding="5dp"
+                android:id="@+id/btnPlayPause"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="22dp"
+                android:layout_marginEnd="22dp"
+                android:background="@drawable/bg_play_btn_active"
+                android:contentDescription="开始或暂停语音跟读"
+                android:padding="10dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_eye_alpha" />
+                android:src="@drawable/ic_pause_bars" />
+
+            <TextView
+                android:id="@+id/btnFontPlus"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_small_ctrl_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="+"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 右下角自由缩放手柄（调整宽度与高度） -->
+    <!-- 右下角自由缩放手柄 -->
     <ImageView
         android:id="@+id/resizeHandle"
         android:layout_width="28dp"

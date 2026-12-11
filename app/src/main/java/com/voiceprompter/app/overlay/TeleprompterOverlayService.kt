@@ -30,29 +30,18 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.voiceprompter.app.MainActivity
 import com.voiceprompter.app.R
 import com.voiceprompter.app.data.PrefsManager
+import com.voiceprompter.app.service.AudioKeepAliveAccessibilityService
 import com.voiceprompter.app.speech.OfflineSpeechEngine
 import com.voiceprompter.app.speech.ScriptAligner
 import com.voiceprompter.app.text.TextAutoFormatter
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
-/**
- * 悬浮提词器核心前台服务：
- * - 自由拖拽移动悬浮窗位置
- * - 右下角自由缩放手柄：随心调整悬浮窗宽度与高度（长短大小）
- * - 顶部叉叉关闭按钮（×）：一键彻底退出并释放麦克风与模型资源
- * - 顶部最小化按钮（—）：收起成侧边停靠小圆点（悬浮球），自动吸边、可上下拖动、点击即刻恢复
- * - 底部「重新开始」按钮：一键回到开头、清空语音流缓冲并重新进入跟读
- * - 底部眼睛按钮：展开/收起透明度滑动条，实时调节悬浮窗透明度
- * - 实时本地语音跟读高亮 + 平滑自动滚屏
- */
 class TeleprompterOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
@@ -70,11 +59,13 @@ class TeleprompterOverlayService : Service() {
     private var scrollView: ScrollView? = null
     private var btnPlayPause: ImageButton? = null
 
-    private var speechEngine: OfflineSpeechEngine? = null
+    private var fallbackSpeechEngine: OfflineSpeechEngine? = null
+    private var usingAccessibilityCapture = false
     private var aligner: ScriptAligner? = null
 
+    private var isUserPlaying = true
     private var isMinimized = false
-    private var wasListeningBeforeMinimize = false
+    private var wasPlayingBeforeMinimize = true
     private var scrollAnimator: ObjectAnimator? = null
 
     override fun onCreate() {
@@ -82,8 +73,8 @@ class TeleprompterOverlayService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         prefs = PrefsManager(this)
         startForegroundNotification()
-        initSpeechEngine()
         showMainOverlay()
+        initSpeechEngine()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -134,28 +125,66 @@ class TeleprompterOverlayService : Service() {
     }
 
     private fun initSpeechEngine() {
-        speechEngine = OfflineSpeechEngine(
-            context = this,
-            onPartialResult = { recognized ->
-                val result = aligner?.align(recognized) ?: return@OfflineSpeechEngine
-                mainHandler.post {
-                    renderHighlightedScript(result)
-                }
-            },
-            onStatusChanged = { status ->
-                mainHandler.post {
-                    tvStatus?.text = status
+        val onPartial: (String) -> Unit = { recognized ->
+            if (isUserPlaying) {
+                val result = aligner?.align(recognized)
+                if (result != null) {
+                    mainHandler.post { renderHighlightedScript(result) }
                 }
             }
-        )
-        speechEngine?.initModelAsync { ok, msg ->
-            mainHandler.post {
-                tvStatus?.text = msg
-                if (ok && !isMinimized) {
-                    speechEngine?.startListening()
-                    updatePlayPauseIcon(true)
+        }
+        val onStatus: (String) -> Unit = { status ->
+            mainHandler.post { tvStatus?.text = status }
+        }
+
+        val accService = AudioKeepAliveAccessibilityService.instance
+        if (accService != null) {
+            usingAccessibilityCapture = true
+            accService.startSpeechCapture(
+                onPartialResult = onPartial,
+                onStatusChanged = onStatus,
+                onReady = { ok, msg ->
+                    mainHandler.post {
+                        tvStatus?.text = msg
+                        if (ok && !isUserPlaying) {
+                            accService.pauseSpeechCapture()
+                        }
+                        updatePlayPauseUi(isUserPlaying && ok)
+                    }
+                }
+            )
+        } else {
+            usingAccessibilityCapture = false
+            fallbackSpeechEngine = OfflineSpeechEngine(
+                context = this,
+                onPartialResult = onPartial,
+                onStatusChanged = onStatus
+            )
+            fallbackSpeechEngine?.initModelAsync { ok, msg ->
+                mainHandler.post {
+                    tvStatus?.text = if (ok) "已就绪（建议开无障碍防抢麦）" else msg
+                    if (ok && isUserPlaying && !isMinimized) {
+                        fallbackSpeechEngine?.startListening()
+                    }
+                    updatePlayPauseUi(isUserPlaying && ok)
                 }
             }
+        }
+    }
+
+    private fun pauseCapture() {
+        if (usingAccessibilityCapture) {
+            AudioKeepAliveAccessibilityService.instance?.pauseSpeechCapture()
+        } else {
+            fallbackSpeechEngine?.pauseListening()
+        }
+    }
+
+    private fun resumeCapture() {
+        if (usingAccessibilityCapture) {
+            AudioKeepAliveAccessibilityService.instance?.resumeSpeechCapture()
+        } else {
+            fallbackSpeechEngine?.resumeListening()
         }
     }
 
@@ -166,8 +195,8 @@ class TeleprompterOverlayService : Service() {
         val defaultW = (dm.widthPixels * 0.86f).toInt()
         val defaultH = (dm.heightPixels * 0.30f).toInt()
 
-        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(245) } ?: defaultW
-        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(145) } ?: defaultH
+        val savedW = prefs.overlayWidthPx.takeIf { it >= dp(200) } ?: defaultW
+        val savedH = prefs.overlayHeightPx.takeIf { it >= dp(155) } ?: defaultH
 
         val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -176,17 +205,23 @@ class TeleprompterOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        // FLAG_LAYOUT_NO_LIMITS + SHORT_EDGES：彻底解除状态栏与刘海/挖孔区域遮挡限制，可拖至屏幕最顶端贴近前置镜头
         val params = WindowManager.LayoutParams(
-            savedW.coerceAtMost(dm.widthPixels - dp(16)),
-            savedH.coerceAtMost((dm.heightPixels * 0.82f).toInt()),
+            savedW.coerceAtMost(dm.widthPixels - dp(8)),
+            savedH.coerceAtMost((dm.heightPixels * 0.85f).toInt()),
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.overlayX.coerceIn(0, (dm.widthPixels - savedW).coerceAtLeast(0))
-            y = prefs.overlayY.coerceIn(dp(24), (dm.heightPixels - savedH).coerceAtLeast(dp(24)))
+            y = prefs.overlayY.coerceIn(0, (dm.heightPixels - savedH).coerceAtLeast(0))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         val view = LayoutInflater.from(this).inflate(R.layout.layout_overlay_prompter, null)
@@ -198,102 +233,75 @@ class TeleprompterOverlayService : Service() {
         val resizeHandle = view.findViewById<View>(R.id.resizeHandle)
         val btnClose = view.findViewById<ImageButton>(R.id.btnClose)
         val btnMinimize = view.findViewById<ImageButton>(R.id.btnMinimize)
-        val btnReset = view.findViewById<View>(R.id.btnReset)
-        val btnFontMinus = view.findViewById<ImageButton>(R.id.btnFontMinus)
-        val btnFontPlus = view.findViewById<ImageButton>(R.id.btnFontPlus)
-        val btnAlpha = view.findViewById<ImageButton>(R.id.btnAlpha)
-        val layoutAlphaBar = view.findViewById<View>(R.id.layoutAlphaBar)
-        val tvAlphaPercent = view.findViewById<TextView>(R.id.tvAlphaPercent)
-        val seekOverlayAlpha = view.findViewById<SeekBar>(R.id.seekOverlayAlpha)
+        val btnFontMinus = view.findViewById<TextView>(R.id.btnFontMinus)
+        val btnFontPlus = view.findViewById<TextView>(R.id.btnFontPlus)
 
         btnPlayPause = view.findViewById(R.id.btnPlayPause)
         tvScript = view.findViewById(R.id.tvOverlayScript)
         tvStatus = view.findViewById(R.id.tvOverlayStatus)
         scrollView = view.findViewById(R.id.overlayScrollView)
 
-        val initialAlpha = prefs.overlayAlpha.coerceIn(0.25f, 1.0f)
-        val initialPercent = (initialAlpha * 100f).roundToInt().coerceIn(25, 100)
-        container.alpha = initialAlpha
-        tvAlphaPercent.text = "透明度 ${initialPercent}%"
-        seekOverlayAlpha.max = 75
-        seekOverlayAlpha.progress = initialPercent - 25
+        container.alpha = prefs.overlayAlpha
         tvScript?.textSize = prefs.fontSizeSp
+        updatePlayPauseUi(isUserPlaying)
 
         reloadScript()
-
-        // 1. 顶部拖动条：自由移动悬浮窗
         setupDragToMove(dragBar)
-
-        // 2. 右下角缩放手柄：自由调整宽与高（大小、长短）
         setupResizeHandle(resizeHandle)
 
-        // 3. 叉叉关闭按钮：彻底停止服务并释放资源
-        btnClose.setOnClickListener {
-            stopSelf()
-        }
+        btnClose.setOnClickListener { stopSelf() }
+        btnMinimize.setOnClickListener { minimizeToBubble() }
 
-        // 4. 最小化按钮：收起为侧边停靠小圆点
-        btnMinimize.setOnClickListener {
-            minimizeToBubble()
-        }
-
-        // 5. 语音跟读暂停/继续
-        btnPlayPause?.setOnClickListener {
-            val engine = speechEngine ?: return@setOnClickListener
-            if (engine.isListeningActive()) {
-                engine.pauseListening()
-                updatePlayPauseIcon(false)
+        btnPlayPause?.setOnClickListener { v ->
+            animateTap(v)
+            isUserPlaying = !isUserPlaying
+            updatePlayPauseUi(isUserPlaying)
+            if (isUserPlaying) {
+                resumeCapture()
+                tvStatus?.text = "● 语音跟读中"
             } else {
-                engine.resumeListening()
-                updatePlayPauseIcon(true)
+                pauseCapture()
+                tvStatus?.text = "已暂停跟读（点击 ▶ 继续）"
             }
         }
 
-        // 6. 重新开始：回到开头、清空语音识别缓冲并立即重新开始跟读
-        btnReset.setOnClickListener {
-            scrollAnimator?.cancel()
-            speechEngine?.resetStream()
-            aligner?.reset()
-            aligner?.getCurrentResult()?.let { renderHighlightedScript(it, smoothScroll = false) }
-            scrollView?.scrollTo(0, 0)
-            speechEngine?.resumeListening()
-            updatePlayPauseIcon(true)
-            tvStatus?.text = "已重新开始，语音跟读中..."
+        btnFontMinus.setOnClickListener { v ->
+            animateTap(v)
+            val newSize = (prefs.fontSizeSp - 2f).coerceAtLeast(14f)
+            prefs.fontSizeSp = newSize
+            tvScript?.textSize = newSize
+            tvStatus?.text = "字号：${newSize.toInt()}"
         }
 
-        // 7. 字号调节
-        btnFontMinus.setOnClickListener {
-            prefs.fontSizeSp = (prefs.fontSizeSp - 2f).coerceAtLeast(14f)
-            tvScript?.textSize = prefs.fontSizeSp
+        btnFontPlus.setOnClickListener { v ->
+            animateTap(v)
+            val newSize = (prefs.fontSizeSp + 2f).coerceAtMost(40f)
+            prefs.fontSizeSp = newSize
+            tvScript?.textSize = newSize
+            tvStatus?.text = "字号：${newSize.toInt()}"
         }
-        btnFontPlus.setOnClickListener {
-            prefs.fontSizeSp = (prefs.fontSizeSp + 2f).coerceAtMost(36f)
-            tvScript?.textSize = prefs.fontSizeSp
-        }
-
-        // 8. 眼睛按钮：展开/收起透明度调节滑块，滑动实时调节悬浮窗透明度
-        btnAlpha.setOnClickListener {
-            val showBar = layoutAlphaBar.visibility != View.VISIBLE
-            layoutAlphaBar.visibility = if (showBar) View.VISIBLE else View.GONE
-            btnAlpha.setColorFilter(
-                if (showBar) Color.parseColor("#00E5FF") else Color.WHITE
-            )
-        }
-
-        seekOverlayAlpha.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val percent = (25 + progress).coerceIn(25, 100)
-                val alphaVal = percent / 100f
-                container.alpha = alphaVal
-                tvAlphaPercent.text = "透明度 ${percent}%"
-                prefs.overlayAlpha = alphaVal
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
 
         windowManager.addView(view, params)
+    }
+
+    private fun animateTap(view: View) {
+        view.animate().cancel()
+        view.scaleX = 0.86f
+        view.scaleY = 0.86f
+        view.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
+    }
+
+    private fun updatePlayPauseUi(playing: Boolean) {
+        val btn = btnPlayPause ?: return
+        if (playing) {
+            btn.setBackgroundResource(R.drawable.bg_play_btn_active)
+            btn.setImageResource(R.drawable.ic_pause_bars)
+            btn.contentDescription = "暂停语音跟读"
+        } else {
+            btn.setBackgroundResource(R.drawable.bg_play_btn_paused)
+            btn.setImageResource(R.drawable.ic_play_arrow)
+            btn.contentDescription = "开始语音跟读"
+        }
     }
 
     private fun reloadScript() {
@@ -312,12 +320,6 @@ class TeleprompterOverlayService : Service() {
         aligner?.getCurrentResult()?.let { renderHighlightedScript(it, smoothScroll = false) }
     }
 
-    /**
-     * 渲染口播文本高亮：
-     * - 已读部分：柔和暗灰，不干扰视线
-     * - 当前朗读行：醒目青绿色高亮底 + 纯白加粗
-     * - 停顿符号（▍停顿 / // / ⏸）：琥珀橙色醒目提醒
-     */
     private fun renderHighlightedScript(
         result: ScriptAligner.AlignResult,
         smoothScroll: Boolean = true
@@ -326,7 +328,6 @@ class TeleprompterOverlayService : Service() {
         val fullText = aligner?.rawScript ?: return
         val ssb = SpannableStringBuilder(fullText)
 
-        // 1. 先给所有停顿符号上醒目橙黄色
         for (token in TextAutoFormatter.ALL_PAUSE_TOKENS) {
             var idx = fullText.indexOf(token)
             while (idx >= 0) {
@@ -346,7 +347,6 @@ class TeleprompterOverlayService : Service() {
             }
         }
 
-        // 2. 当前句背景高亮
         if (result.rawHighlightEnd > result.rawHighlightStart) {
             ssb.setSpan(
                 BackgroundColorSpan(Color.parseColor("#5500E5FF")),
@@ -362,7 +362,6 @@ class TeleprompterOverlayService : Service() {
             )
         }
 
-        // 3. 已读文字变暗，且把已读边界处的最新字用荧光青标出
         if (result.rawReadEndIndex > 0) {
             val dimEnd = result.rawReadEndIndex.coerceAtMost(fullText.length)
             ssb.setSpan(
@@ -384,7 +383,6 @@ class TeleprompterOverlayService : Service() {
 
         textView.text = ssb
 
-        // 4. 自动平滑滚动，让当前正在念的行稳稳停在悬浮窗上方 1/3 处（靠近前置摄像头）
         val sv = scrollView ?: return
         textView.post {
             val layout = textView.layout ?: return@post
@@ -427,7 +425,8 @@ class TeleprompterOverlayService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val maxX = (dm.widthPixels - params.width).coerceAtLeast(0)
-                    val maxY = (dm.heightPixels - params.height).coerceAtLeast(0)
+                    val maxY = (dm.heightPixels - dp(40)).coerceAtLeast(0)
+                    // 解除顶部限制：允许一直拖到 y = 0 紧贴屏幕最上边缘
                     params.x = (initX + (event.rawX - touchX).toInt()).coerceIn(0, maxX)
                     params.y = (initY + (event.rawY - touchY).toInt()).coerceIn(0, maxY)
                     windowManager.updateViewLayout(view, params)
@@ -453,10 +452,10 @@ class TeleprompterOverlayService : Service() {
             val params = overlayParams ?: return@setOnTouchListener false
             val view = overlayView ?: return@setOnTouchListener false
             val dm = resources.displayMetrics
-            val minW = dp(245)
-            val minH = dp(145)
-            val maxW = (dm.widthPixels - dp(12)).coerceAtLeast(minW)
-            val maxH = (dm.heightPixels * 0.82f).toInt().coerceAtLeast(minH)
+            val minW = dp(210)
+            val minH = dp(155)
+            val maxW = (dm.widthPixels - dp(8)).coerceAtLeast(minW)
+            val maxH = (dm.heightPixels * 0.85f).toInt().coerceAtLeast(minH)
 
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -482,16 +481,13 @@ class TeleprompterOverlayService : Service() {
         }
     }
 
-    /**
-     * 最小化为侧边停靠小圆点，并暂停本地识别以彻底释放 CPU 资源
-     */
     private fun minimizeToBubble() {
         if (isMinimized) return
         isMinimized = true
 
-        wasListeningBeforeMinimize = speechEngine?.isListeningActive() == true
-        if (wasListeningBeforeMinimize) {
-            speechEngine?.pauseListening()
+        wasPlayingBeforeMinimize = isUserPlaying
+        if (wasPlayingBeforeMinimize) {
+            pauseCapture()
         }
 
         overlayView?.visibility = View.GONE
@@ -519,12 +515,17 @@ class TeleprompterOverlayService : Service() {
             bubbleSize,
             layoutType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = startX
-            y = prefs.dockY.coerceIn(dp(60), dm.heightPixels - bubbleSize - dp(60))
+            y = prefs.dockY.coerceIn(0, dm.heightPixels - bubbleSize)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         val bubble = LayoutInflater.from(this).inflate(R.layout.layout_overlay_bubble, null)
@@ -553,7 +554,7 @@ class TeleprompterOverlayService : Service() {
                     val dy = (event.rawY - downY).toInt()
                     if (abs(dx) > dp(5) || abs(dy) > dp(5)) moved = true
                     lp.x = (initX + dx).coerceIn(0, dm.widthPixels - bubbleSize)
-                    lp.y = (initY + dy).coerceIn(dp(40), dm.heightPixels - bubbleSize - dp(40))
+                    lp.y = (initY + dy).coerceIn(0, dm.heightPixels - bubbleSize)
                     windowManager.updateViewLayout(bubble, lp)
                     true
                 }
@@ -601,24 +602,22 @@ class TeleprompterOverlayService : Service() {
         isMinimized = false
         dockBubbleView?.visibility = View.GONE
         overlayView?.visibility = View.VISIBLE
-        if (wasListeningBeforeMinimize) {
-            speechEngine?.resumeListening()
-            updatePlayPauseIcon(true)
+        isUserPlaying = wasPlayingBeforeMinimize
+        updatePlayPauseUi(isUserPlaying)
+        if (isUserPlaying) {
+            resumeCapture()
         }
-    }
-
-    private fun updatePlayPauseIcon(playing: Boolean) {
-        btnPlayPause?.setImageResource(
-            if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-        )
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         scrollAnimator?.cancel()
-        speechEngine?.release()
-        speechEngine = null
+        if (usingAccessibilityCapture) {
+            AudioKeepAliveAccessibilityService.instance?.stopSpeechCapture()
+        }
+        fallbackSpeechEngine?.release()
+        fallbackSpeechEngine = null
 
         overlayView?.let {
             try { windowManager.removeView(it) } catch (_: Throwable) {}
